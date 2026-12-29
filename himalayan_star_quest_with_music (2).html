@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Himalayan Star Quest</title>
+<style>
+:root{--ink:#17324d;--pink:#ff6f91;--gold:#ffd166;--blue:#4da8da}
+*{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:linear-gradient(#a8e4f5,#e7f8e8);color:var(--ink);min-height:100vh;display:grid;place-items:center;padding:12px}
+.game{width:min(960px,100%);background:#ffffffd9;border:3px solid #fff;border-radius:24px;overflow:hidden;box-shadow:0 18px 55px #27536b33}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:#fff}
+h1{font-size:clamp(19px,4vw,28px);margin:0;color:#23506b}.stats{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.pill{background:#e9f7ff;border-radius:999px;padding:6px 11px;font-weight:750;font-size:14px}
+.stage{position:relative;background:#9edff0}canvas{display:block;width:100%;height:auto;touch-action:none}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:#17324d55;backdrop-filter:blur(3px)}
+.panel{max-width:440px;width:100%;text-align:center;background:#fffdf4;border:3px solid white;border-radius:22px;padding:22px;box-shadow:0 12px 35px #17324d44}
+.panel h2{margin:0 0 8px;font-size:clamp(25px,5vw,36px);color:#23506b}.panel p{line-height:1.5;margin:8px 0 16px}
+button{border:0;border-radius:999px;padding:12px 20px;font:inherit;font-weight:800;cursor:pointer;background:var(--pink);color:white;box-shadow:0 4px 0 #d84e72;touch-action:manipulation}
+button:active{transform:translateY(2px);box-shadow:0 2px 0 #d84e72}.secondary{background:#4da8da;box-shadow:0 4px 0 #287aa9}
+.controls{display:flex;justify-content:center;align-items:center;gap:12px;padding:12px;background:#fff;flex-wrap:wrap}.move{width:68px;height:54px;border-radius:16px;font-size:22px;padding:0}.hint{font-size:13px;color:#557184;text-align:center;padding:0 12px 12px;background:#fff}
+@media(min-width:700px){.controls{display:none}}
+</style>
+</head>
+<body>
+<main class="game">
+<header><h1>🏔️ Himalayan Star Quest</h1><div class="stats"><span class="pill" id="level">Level 1 / 3</span><span class="pill" id="score">⭐ 0</span><span class="pill" id="lives">💚 3</span><button id="musicToggle" class="secondary" style="padding:7px 12px;font-size:13px;box-shadow:0 3px 0 #287aa9" aria-label="Toggle background music">♫ Music: Off</button></div></header>
+<div class="stage"><canvas id="game" width="900" height="520" aria-label="Himalayan Star Quest game"></canvas>
+<div class="overlay" id="overlay"><section class="panel"><h2>✨ Himalayan Star Quest</h2><p>Explore the mountain valley, collect every shining star and dodge the rolling clouds. Complete all three levels to become a Star Explorer!</p><p><b>Controls:</b> ← → or A / D to move, Space to jump. On phones, use the buttons below.</p><button id="start">Start Adventure</button></section></div>
+</div>
+<div class="controls"><button class="move secondary" id="left" aria-label="Move left">◀</button><button class="move" id="jump" aria-label="Jump">⬆</button><button class="move secondary" id="right" aria-label="Move right">▶</button></div>
+<div class="hint">Tip: collect all the stars in a level. Avoid the moving cloud puffs!</div>
+</main>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d'),overlay=document.getElementById('overlay');
+const levelEl=document.getElementById('level'),scoreEl=document.getElementById('score'),livesEl=document.getElementById('lives');
+let level=1,score=0,lives=3,playing=false,keys={},touch={},stars=[],clouds=[],particles=[],player,goalCount=0,levelStars=0,frame=0,audio=null,musicOn=false,musicTimer=null,musicStep=0;
+const levelData=[{stars:7,speed:1.7},{stars:9,speed:2.25},{stars:11,speed:2.8}];
+function getAudio(){audio=audio||new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();return audio}
+function sound(freq=660,dur=.09,type='sine'){try{let a=getAudio(),o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(.07,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+dur);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+dur)}catch(e){}}
+function musicNote(freq,dur=.42){try{let a=getAudio(),o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(.0001,a.currentTime);g.gain.linearRampToValueAtTime(.025,a.currentTime+.04);g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+dur);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+dur)}catch(e){}}
+function startMusic(){if(musicOn)return;try{getAudio();musicOn=true;document.getElementById('musicToggle').textContent='♫ Music: On';const notes=[392,494,587,494,440,587,659,587,392,494,587,784,659,587,494,440];musicTimer=setInterval(()=>{if(musicOn){musicNote(notes[musicStep%notes.length]);musicStep++}},360)}catch(e){musicOn=false}}
+function stopMusic(){musicOn=false;if(musicTimer){clearInterval(musicTimer);musicTimer=null}document.getElementById('musicToggle').textContent='♫ Music: Off'}
+function resetLevel(){player={x:95,y:385,w:34,h:48,vy:0,on:false,inv:0};let n=levelData[level-1].stars;levelStars=0;goalCount=n;stars=[];for(let i=0;i<n;i++){let x=170+(i%5)*145+Math.random()*30,y=270-(Math.floor(i/5)*95)+Math.random()*35;stars.push({x,y,r:13,got:false,phase:Math.random()*6})}clouds=[];for(let i=0;i<level+2;i++)clouds.push({x:280+i*210,y:390-(i%2)*75,r:24+Math.random()*8,v:(levelData[level-1].speed)*(i%2?1:-1),phase:i});updateHud()}
+function updateHud(){levelEl.textContent=`Level ${level} / 3`;scoreEl.textContent=`⭐ ${score}`;livesEl.textContent=`💚 ${lives}`}
+function start(){level=1;score=0;lives=3;resetLevel();playing=true;overlay.style.display='none';sound(520,.12)}
+function finishLevel(){playing=false;if(level<3){overlay.innerHTML=`<section class="panel"><h2>🌟 Level ${level} complete!</h2><p>You collected every star. Ready for a more exciting mountain trail?</p><button id="next">Next Level</button></section>`;overlay.style.display='grid';document.getElementById('next').onclick=()=>{level++;resetLevel();playing=true;overlay.style.display='none';sound(740,.14)}}else{overlay.innerHTML=`<section class="panel"><h2>🏆 You did it!</h2><p>You conquered all three Himalayan trails and collected <b>${score} stars</b>. You're a true Star Explorer!</p><button id="again">Play Again</button></section>`;overlay.style.display='grid';document.getElementById('again').onclick=start}}
+function loseLife(){if(player.inv>0)return;lives--;player.inv=90;player.vy=-5;sound(180,.18,'sawtooth');updateHud();if(lives<=0){playing=false;overlay.innerHTML=`<section class="panel"><h2>🌤️ Adventure paused</h2><p>Your trail got tricky, but every explorer can try again. You scored ${score} stars.</p><button id="retry">Restart Adventure</button></section>`;overlay.style.display='grid';document.getElementById('retry').onclick=start}}
+function jump(){if(playing&&player.on){player.vy=-12.5;player.on=false;sound(380,.07)}}
+function update(){if(!playing)return;frame++;let speed=4.4;if(keys.ArrowLeft||keys.a||touch.left)player.x-=speed;if(keys.ArrowRight||keys.d||touch.right)player.x+=speed;if((keys[' ']||touch.jump)&&player.on)jump();player.x=Math.max(8,Math.min(858,player.x));player.vy+=.55;player.y+=player.vy;if(player.y+player.h>=440){player.y=440-player.h;player.vy=0;player.on=true}if(player.inv>0)player.inv--;
+clouds.forEach(cl=>{cl.x+=cl.v;if(cl.x>960)cl.x=-50;if(cl.x<-60)cl.x=950;let dx=(player.x+player.w/2)-cl.x,dy=(player.y+player.h/2)-cl.y;if(Math.hypot(dx,dy)<cl.r+18)loseLife()});
+stars.forEach(s=>{s.phase+=.08;if(!s.got&&Math.hypot(player.x+17-s.x,player.y+22-s.y)<30){s.got=true;score+=10;levelStars++;sound(800,.1);updateHud();for(let i=0;i<7;i++)particles.push({x:s.x,y:s.y,vx:(Math.random()-.5)*4,vy:(Math.random()-.5)*4,life:24})}});
+particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.life--});particles=particles.filter(p=>p.life>0);if(levelStars===goalCount)finishLevel()}
+function mountain(points,color){ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(points[0][0],520);points.forEach(p=>ctx.lineTo(p[0],p[1]));ctx.lineTo(900,520);ctx.closePath();ctx.fill()}
+function draw(){ctx.clearRect(0,0,900,520);let g=ctx.createLinearGradient(0,0,0,520);g.addColorStop(0,'#83d6f0');g.addColorStop(1,'#e7f7d8');ctx.fillStyle=g;ctx.fillRect(0,0,900,520);
+ctx.fillStyle='#fff2a6';ctx.beginPath();ctx.arc(745,88,43,0,Math.PI*2);ctx.fill();
+mountain([[0,300],[130,95],[245,270],[380,75],[520,280],[680,115],[820,275],[900,170]],'#91b9c9');
+mountain([[0,355],[180,175],[320,330],[490,150],[660,345],[810,190],[900,300]],'#628fa8');
+[[130,95],[380,75],[680,115],[490,150]].forEach(([x,y])=>{ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x-38,y+55);ctx.lineTo(x,y);ctx.lineTo(x+38,y+55);ctx.lineTo(x+18,y+43);ctx.lineTo(x,y+53);ctx.lineTo(x-16,y+39);ctx.closePath();ctx.fill()});
+ctx.fillStyle='#73c78b';ctx.fillRect(0,420,900,100);ctx.fillStyle='#5ab879';ctx.fillRect(0,440,900,80);for(let i=0;i<18;i++){let x=(i*61+frame*.35)%920;ctx.fillStyle=i%2?'#fff':'#ffb3c7';ctx.beginPath();ctx.arc(x,464+(i%3)*14,4,0,7);ctx.fill()}
+clouds.forEach(cl=>{ctx.fillStyle='#f8ffff';ctx.beginPath();ctx.arc(cl.x,cl.y,cl.r,0,7);ctx.arc(cl.x+cl.r*.8,cl.y+5,cl.r*.8,0,7);ctx.arc(cl.x-cl.r*.7,cl.y+7,cl.r*.7,0,7);ctx.fill()});
+stars.forEach(s=>{if(s.got)return;let y=s.y+Math.sin(s.phase)*5;ctx.save();ctx.translate(s.x,y);ctx.rotate(frame*.018);ctx.fillStyle='#ffcc33';ctx.strokeStyle='#fff6b0';ctx.lineWidth=3;ctx.beginPath();for(let i=0;i<10;i++){let r=i%2?6:15,a=-Math.PI/2+i*Math.PI/5;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()});
+particles.forEach(p=>{ctx.fillStyle='#ffe16b';ctx.globalAlpha=p.life/24;ctx.fillRect(p.x,p.y,5,5);ctx.globalAlpha=1});
+if(player){ctx.save();if(player.inv>0&&Math.floor(frame/5)%2)ctx.globalAlpha=.35;ctx.fillStyle='#ffcf9c';ctx.beginPath();ctx.arc(player.x+17,player.y+11,12,0,7);ctx.fill();ctx.fillStyle='#e65f79';ctx.fillRect(player.x+5,player.y+23,24,23);ctx.fillStyle='#384e70';ctx.fillRect(player.x+7,player.y+44,8,8);ctx.fillRect(player.x+21,player.y+44,8,8);ctx.fillStyle='#26384a';ctx.beginPath();ctx.arc(player.x+13,player.y+10,1.5,0,7);ctx.arc(player.x+21,player.y+10,1.5,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(player.x+2,player.y+23,30,5);ctx.restore()}
+ctx.fillStyle='#17435b';ctx.font='bold 16px system-ui';ctx.fillText(`Trail ${level} • Stars ${levelStars}/${goalCount}`,18,28)}
+function loop(){update();draw();requestAnimationFrame(loop)}loop();
+document.getElementById('start').onclick=()=>{start();startMusic()};
+document.getElementById('musicToggle').onclick=()=>{if(musicOn)stopMusic();else startMusic()};
+document.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight',' ','ArrowUp'].includes(e.key))e.preventDefault();keys[e.key]=true;if(e.key==='ArrowUp'||e.key===' ')jump()});document.addEventListener('keyup',e=>keys[e.key]=false);
+function bind(id,k){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();touch[k]=true;if(k==='jump')jump()});['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,()=>touch[k]=false))}
+bind('left','left');bind('right','right');bind('jump','jump');
+resetLevel();
+})();
+</script>
+</body></html>
